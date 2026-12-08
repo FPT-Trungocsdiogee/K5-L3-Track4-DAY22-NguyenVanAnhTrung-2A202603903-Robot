@@ -25,6 +25,59 @@ def depth_metrics(pred, gt, median_scaling=True, min_depth=MIN_DEPTH, max_depth=
     Raises ValueError for shape mismatch, no valid pixel, or non-finite pred on a valid pixel.
     """
     # TODO 3: write your code here (see README).
+    #Chuyển về float
+    pred = np.asarray(pred, float)
+    gt = np.asarray(gt, float)
+
+    #Báo lỗi nếu shape của pred và gt không giống nhau
+    if pred.shape != gt.shape:
+        raise ValueError("pred and gt must have the same shape")
+
+    #Tạo mask hợp lệ
+    valid = valid_mask(gt, min_depth, max_depth)
+    if not np.any(valid):
+        raise ValueError("no valid pixels in gt")
+
+    #Lấy giá trị hợp lệ
+    pred_valid = pred[valid]
+    gt_valid = gt[valid]
+    if not np.all(np.isfinite(pred_valid)):
+        raise ValueError("pred contains non-finite values on valid pixels")
+
+    #Clip pred >= min_depth
+    pred_valid = np.clip(pred_valid, min_depth, None)
+
+    #Median scaling
+    if median_scaling:
+        scale = np.median(gt_valid) / np.median(pred_valid)
+        pred_valid *= scale
+
+    pred_valid = np.clip(pred_valid, min_depth, max_depth)
+
+    #Metrics:
+    abs_rel = np.mean(np.abs(pred_valid - gt_valid) / gt_valid) #Absolute relative difference
+    sq_rel = np.mean(((pred_valid - gt_valid) ** 2) / gt_valid) #Squared relative difference
+    rmse = np.sqrt(np.mean((pred_valid - gt_valid) ** 2)) #Root mean squared error  
+    delta1 = np.mean(np.maximum(pred_valid / gt_valid, gt_valid / pred_valid) < 1.25) #Threshold accuracy 1
+    delta2 = np.mean(np.maximum(pred_valid / gt_valid, gt_valid / pred_valid) < 1.25 ** 2) #Threshold accuracy 2
+    delta3 = np.mean(np.maximum(pred_valid / gt_valid, gt_valid / pred_valid) < 1.25 ** 3) #Threshold accuracy 3
+
+    scale = scale if median_scaling else 1.0
+    pixels = np.sum(valid)
+
+    return {
+        "abs_rel": abs_rel,
+        "sq_rel": sq_rel,
+        "rmse": rmse,
+        "delta1": delta1,
+        "delta2": delta2,
+        "delta3": delta3,
+        "scale": scale,
+        "pixels": pixels
+    }
+
+    
+
     raise NotImplementedError("TODO 3")
 
 
@@ -40,6 +93,38 @@ def fit_scale_shift(pred, gt, space="depth", min_depth=MIN_DEPTH, max_depth=MAX_
     Raises ValueError for an unknown space or no valid pixel.
     """
     # TODO 4: write your code here (see README).
+    #Chuyển về float
+    pred = np.asarray(pred, float)
+    gt = np.asarray(gt, float)
+
+    #Chặn mask không trong khoảng hợp lệ
+    if space not in ("depth", "disparity"):
+        raise ValueError("space must be 'depth' or 'disparity'")
+    valid = valid_mask(gt, min_depth, max_depth)
+    if not np.any(valid):
+        raise ValueError("no valid pixels in gt")
+
+    #Lấy giá trị hợp lệ
+    p = pred[valid]
+    g = gt[valid]
+
+    #Depth và disparity
+    target = g if space == "depth" else 1 / g
+    if np.ptp(p) == 0:  # constant pred
+        s, t = 1.0, np.mean(target - p)
+    else:
+        A = np.column_stack([p, np.ones_like(p)])
+        s, t = np.linalg.lstsq(A, target, rcond=None)[0]
+
+    line = s * pred + t
+    if space == "depth":
+        aligned = np.clip(line, min_depth, max_depth)
+    else:
+        aligned = 1 / np.clip(line, 1 / max_depth, 1 / min_depth)
+
+    return (aligned, s, t)
+    
+
     raise NotImplementedError("TODO 4")
 
 
@@ -74,4 +159,30 @@ def xyz_error(pred, gt, K, min_depth=MIN_DEPTH, max_depth=MAX_DEPTH):
     mismatch or when no pixel can be scored.
     """
     # TODO 8: write your code here (see README).
+#Chuyển về float
+    pred = np.asarray(pred, float)
+    gt = np.asarray(gt, float)
+
+    #Báo lỗi nếu shape của pred và gt không giống nhau
+    if pred.shape != gt.shape:
+        raise ValueError("pred and gt must have the same shape")
+
+    #Tạo mask hợp lệ
+    valid = valid_mask(gt, min_depth, max_depth) & np.isfinite(pred)
+    if not np.any(valid):
+        raise ValueError("no valid pixels in gt")
+
+    fx = K[0, 0]
+    fy = K[1, 1]
+    cx = K[0, 2]
+    cy = K[1, 2]
+    v, u = np.nonzero(valid)
+    ray_lengths = np.sqrt(((u - cx) / fx) ** 2 + ((v - cy) / fy) ** 2 + 1)
+    errors = np.abs(pred[valid] - gt[valid]) * ray_lengths
+
+    return {
+        "xyz_median_m": np.median(errors),
+        "xyz_p95_m": np.percentile(errors, 95),
+        "pixels": np.sum(valid)
+    }    
     raise NotImplementedError("TODO 8")
