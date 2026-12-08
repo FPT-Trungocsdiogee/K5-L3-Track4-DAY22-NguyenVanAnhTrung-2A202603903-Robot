@@ -1,0 +1,55 @@
+{
+  "source": "synthetic",
+  "ground": "ransac",
+  "settings": {
+    "threshold": 0.3,
+    "eps": 0.4,
+    "min_points": 5,
+    "iou_threshold": 0.3,
+    "max_range_m": 40.0,
+    "min_truth_points": 5,
+    "seeds": [
+      5
+    ]
+  },
+  "summary": {
+    "frames": 1,
+    "tp": 4,
+    "fp": 18,
+    "fn": 4,
+    "precision": 0.181818,
+    "recall": 0.5,
+    "boxes_per_frame": 22.0,
+    "truth_per_frame": 8.0,
+    "f1": 0.266667,
+    "mean_iou": 0.535395,
+    "ground_fraction": 0.822663,
+    "ground_recall": 1.0,
+    "object_points_lost": 0.150925,
+    "low_obstacle_points_lost": 0.857143
+  },
+  "frames": [
+    {
+      "frame": "seed5",
+      "points": 48157,
+      "ground_fraction": 0.822663,
+      "boxes": 22,
+      "truth": 8,
+      "tp": 4,
+      "fp": 18,
+      "fn": 4,
+      "precision": 0.181818,
+      "recall": 0.5,
+      "mean_iou": 0.535395,
+      "plane": [
+        -0.00631,
+        -0.006056,
+        0.999962,
+        1.705309
+      ],
+      "ground_recall": 1.0,
+      "object_points_lost": 0.150925,
+      "low_obstacle_points_lost": 0.857143
+    }
+  ]
+}

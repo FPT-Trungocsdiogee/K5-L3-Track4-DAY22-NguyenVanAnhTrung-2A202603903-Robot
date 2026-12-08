@@ -24,6 +24,89 @@ def ground_plane(points, seed=0, threshold=0.15, iterations=100, max_tilt=0.35):
     Raises ValueError for < 3 finite points, bad settings, or when no valid plane was found.
     """
     # TODO 5: write your code here (see README).
+    # Convert points to numpy array and check for finite points
+    points = np.asarray(points, dtype=float)
+    finite = np.isfinite(points).all(axis=1)
+    points = points[finite]
+    if len(points) < 3:
+        raise ValueError("Not enough finite points for ground plane fitting.")
+
+    # Bad settings check
+    if threshold <= 0 or iterations < 1 or max_tilt <= 0 or max_tilt >= np.pi / 2:
+        raise ValueError("Invalid settings for RANSAC ground plane fitting.")
+
+    # Find the rows with finite x,y,z values
+    best_plane = None
+    best_inliers = None
+    if len(points) < 3:
+        raise ValueError("Not enough finite points for ground plane fitting.")
+
+    # rng = np.random.default_rng(seed)
+    rng = np.random.default_rng(seed)
+
+    # RANSAC iterations
+    for _ in range(iterations):
+        # Randomly sample 3 distinct points
+        sample_indices = rng.choice(len(points), size=3, replace=False)
+        p1, p2, p3 = points[sample_indices]
+
+        # Check for degenerate case (collinear points)
+        if np.linalg.matrix_rank(np.vstack([p2 - p1, p3 - p1])) < 2:
+            continue
+
+        # Compute the normal vector of the plane defined by the three points
+        normal = np.cross(p2 - p1, p3 - p1)
+        normal /= np.linalg.norm(normal)
+
+        # Ensure n_z > 0
+        if normal[2] < 0:
+            normal = -normal
+
+        # Check tilt constraint
+        if abs(normal[2]) < np.cos(max_tilt):
+            continue
+
+        # Compute d for the plane equation n . p + d = 0
+        d = -np.dot(normal, p1)
+
+        # Count inliers
+        distances = np.abs(np.dot(points, normal) + d)
+        inliers = distances <= threshold
+
+        # Update best plane if this one has more inliers
+        if best_inliers is None or np.sum(inliers) > np.sum(best_inliers):
+            best_plane = (normal[0], normal[1], normal[2], d)
+            best_inliers = inliers
+
+    # If no valid plane was found
+    if best_plane is None:
+        raise ValueError("No valid ground plane found.")
+
+    # Refit with SVD on the best inliers
+    inlier_points = points[best_inliers]
+    centroid = np.mean(inlier_points, axis=0)
+    centered_points = inlier_points - centroid
+    _, _, vh = np.linalg.svd(centered_points, full_matrices=False)
+
+    normal = vh[-1]
+    if normal[2] < 0:
+        normal = -normal
+
+    if abs(normal[2]) < np.cos(max_tilt):
+        raise ValueError("Refitted plane exceeds max tilt constraint.")
+
+    d = -np.dot(normal, centroid)
+    best_plane = (normal[0], normal[1], normal[2], d)
+
+    # Refit on the best inliers
+    distances = np.abs(np.dot(points, normal) + d)
+    # points holds only the finite rows, so map the result back to all N input rows
+    ground_mask = np.zeros(len(finite), dtype=bool)
+    ground_mask[finite] = distances <= threshold
+
+    return best_plane, ground_mask
+
+    
     raise NotImplementedError("TODO 5")
 
 
@@ -77,6 +160,37 @@ def cluster_boxes(points, labels):
     Boxes are ordered by increasing label; returns a list of 7-float lists.
     """
     # TODO 6: write your code here (see README).
+    # Output boxes:
+    boxes = []
+
+    # Get unique labels excluding noise (-1)
+    unique_labels = np.unique(labels)
+
+    for label in unique_labels:
+        if label == -1:
+            continue  # Skip noise
+
+        # Get points belonging to the current cluster
+        cluster_points = points[labels == label]
+
+        # Calculate min and max corners
+        lo = np.min(cluster_points, axis=0)
+        hi = np.max(cluster_points, axis=0)
+
+        # Calculate box parameters
+        centre_x = (lo[0] + hi[0]) / 2.0
+        centre_y = (lo[1] + hi[1]) / 2.0
+        centre_z = (lo[2] + hi[2]) / 2.0
+        length = hi[0] - lo[0]
+        width = hi[1] - lo[1]
+        height = hi[2] - lo[2]
+        yaw = 0.0  # Axis-aligned box
+
+        # Append the box to the list
+        boxes.append([centre_x, centre_y, centre_z, length, width, height, yaw])
+
+    return boxes
+
     raise NotImplementedError("TODO 6")
 
 
@@ -148,6 +262,38 @@ def evaluate_boxes(pred, truth, iou_threshold=0.3):
     Returns dict tp, fp, fn, precision, recall, mean_iou (mean IoU of matched pairs, 0.0 if none).
     """
     # TODO 7: write your code here (see README).
+    # Make zero arrays from pred and truth boxes
+    array_pred_truth = np.zeros((len(truth), len(pred)), dtype=float)
+
+    # Fill each cell with bev_iou:
+    for i, box_truth in enumerate(truth):
+        for j, box_pred in enumerate(pred):
+            array_pred_truth[i, j] = bev_iou(box_truth, box_pred)
+
+    #Call match function to get matched pairs
+    matched_pairs = match(array_pred_truth, iou_threshold)
+
+    #Calculate tp, fp, fn
+    tp = len(matched_pairs)
+    fp = len(pred) - tp
+    fn = len(truth) - tp
+
+    #Precision and recall calculations
+    precision = tp / len(pred) if len(pred) > 0 else 0.0
+    recall = tp / len(truth) if len(truth) > 0 else 0.0
+
+    #mean_iou
+    mean_iou = np.mean([array_pred_truth[i, j] for i, j in matched_pairs]) if tp > 0 else 0.0
+
+    return {
+        "tp": tp,
+        "fp": fp,
+        "fn": fn,
+        "precision": precision,
+        "recall": recall,
+        "mean_iou": mean_iou
+    }
+
     raise NotImplementedError("TODO 7")
 
 
