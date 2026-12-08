@@ -127,7 +127,16 @@ def backproject(depth, K):
     Points are returned in row-major pixel order.
     """
     # TODO 1: write your code here (see README).
-    raise NotImplementedError("TODO 1")
+    fx= K[0,0] 
+    fy = K[1,1] 
+    cx = K[0,2]
+    cy = K[1,2]
+    z = depth[depth > 0] #Giữ lại z dương - hiển thị trước camera
+    v, u = np.where(depth > 0) #Lấy ra các pixel có z dương
+    x = (u-cx)*z/fx
+    y = (v-cy)*z/fy
+    return np.stack((x,y,z), axis=-1) #axis = -1 để stack theo chiều cuối cùng, tạo ra mảng (N,3)
+    #raise NotImplementedError("TODO 1")
 
 
 def project_points(points_cam, K, shape):
@@ -137,7 +146,35 @@ def project_points(points_cam, K, shape):
     inside the image.
     """
     # TODO 2: write your code here (see README).
-    raise NotImplementedError("TODO 2")
+    fx= K[0,0] 
+    fy = K[1,1] 
+    cx = K[0,2]
+    cy = K[1,2]
+
+    #Lấy ra x, y, z từ points_cam
+    x = points_cam[:,0]
+    y = points_cam[:,1]
+    z = points_cam[:,2]
+
+    #Tính u, v từ x, y, z
+    u = np.round(fx*x/z + cx).astype(int)
+    v = np.round(fy*y/z + cy).astype(int)
+
+    #Tạo ảnh depth rỗng với giá trị NaN
+    depth_image = np.zeros(shape)
+
+    #Lọc các điểm nằm trong ảnh
+    valid_mask = (u >= 0) & (u < shape[1]) & (v >= 0) & (v < shape[0]) & (z > 0)
+    u_valid = u[valid_mask]
+    v_valid = v[valid_mask]
+    z_valid = z[valid_mask]
+
+    #Cập nhật depth_image với giá trị z nhỏ nhất cho mỗi pixel (u, v)
+    for i in range(len(u_valid)):
+        if depth_image[v_valid[i], u_valid[i]] == 0 or z_valid[i] < depth_image[v_valid[i], u_valid[i]]:
+            depth_image[v_valid[i], u_valid[i]] = z_valid[i]
+    return depth_image
+    #raise NotImplementedError("TODO 2")
 
 
 def sparse_lidar_like(depth, K, row_step=6, col_step=2):
